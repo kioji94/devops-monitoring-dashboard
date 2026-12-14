@@ -1,0 +1,13 @@
+[tool.pytest.ini_options]
+pythonpath = ["app", "incident-recorder", "scripts"]
+testpaths = ["tests/unit"]
+addopts = "-q"
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+extend-exclude = ["artifacts"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
+ignore = ["E501"]  # long PromQL / f-string lines are intentional

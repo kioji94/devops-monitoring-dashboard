@@ -1,0 +1,58 @@
+groups:
+  - name: demo-app-alerts
+    rules:
+      - alert: ServiceDown
+        expr: up{job="demo-app"} == 0
+        for: 15s
+        labels:
+          severity: critical
+        annotations:
+          summary: "demo-app is down ({{ $labels.instance }})"
+          description: "Prometheus cannot scrape {{ $labels.instance }}; the service is unreachable or crashed."
+          runbook_url: docs/runbook.md#servicedown
+
+      - alert: HighErrorRate
+        expr: >-
+          job:http_error_ratio:rate1m{job="demo-app"} > 0.05
+          and job:http_requests:rate1m{job="demo-app"} > 0.2
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "demo-app 5xx ratio is {{ $value | humanizePercentage }}"
+          description: "More than 5% of requests failed over the last minute for 1m (normal baseline is below 1%)."
+          runbook_url: docs/runbook.md#higherrorrate
+
+      - alert: HighLatencyP95
+        expr: >-
+          job:http_request_duration_seconds:p95_1m{job="demo-app"} > 0.5
+          and job:http_requests:rate1m{job="demo-app"} > 0.2
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "demo-app p95 latency is {{ $value | humanizeDuration }}"
+          description: "p95 request latency exceeded 500ms for 1m (normal baseline is below 250ms)."
+          runbook_url: docs/runbook.md#highlatencyp95
+
+  - name: infrastructure-alerts
+    rules:
+      - alert: TargetDown
+        expr: up{job!="demo-app"} == 0
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Scrape target {{ $labels.job }} is down ({{ $labels.instance }})"
+          description: "A monitoring-stack component stopped answering scrapes, so observability is degraded."
+          runbook_url: docs/runbook.md#targetdown
+
+      - alert: HostHighCpu
+        expr: 1 - avg(rate(node_cpu_seconds_total{mode="idle"}[1m])) > 0.85
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Host CPU usage is {{ $value | humanizePercentage }}"
+          description: "CPU usage stayed above 85% for 2m."
+          runbook_url: docs/runbook.md#hosthighcpu

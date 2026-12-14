@@ -1,0 +1,14 @@
+# Local development override: bind-mount configs for live editing.
+#   docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d --build
+#   curl -X POST localhost:9090/-/reload      # reload Prometheus rules after editing
+services:
+  prometheus:
+    volumes:
+      - ./prometheus:/etc/prometheus:ro
+  alertmanager:
+    volumes:
+      - ./alertmanager/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+  grafana:
+    volumes:
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/dashboards:/var/lib/grafana/dashboards:ro

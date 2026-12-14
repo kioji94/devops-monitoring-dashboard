@@ -1,0 +1,7 @@
+-r app/requirements.txt
+pytest>=8
+pytest-cov>=5
+pyyaml>=6
+ruff>=0.6
+yamllint>=1.35
+promql-parser>=0.4

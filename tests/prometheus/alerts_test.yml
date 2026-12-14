@@ -1,0 +1,140 @@
+# promtool unit tests for recording + alert rules.
+# Run:  promtool test rules tests/prometheus/alerts_test.yml   (from the repo root)
+rule_files:
+  - ../../prometheus/rules/recording.yml
+  - ../../prometheus/rules/alerts.yml
+
+evaluation_interval: 15s
+
+tests:
+  # ---- Recording rules -------------------------------------------------------
+  - name: error ratio recording rule
+    interval: 15s
+    input_series:
+      - series: 'http_requests_total{job="demo-app",endpoint="/api/orders",status="200"}'
+        values: "0+10x40"
+      - series: 'http_requests_total{job="demo-app",endpoint="/api/orders",status="500"}'
+        values: "0+5x40"
+    promql_expr_test:
+      - expr: round(job:http_error_ratio:rate1m{job="demo-app"}, 0.01)
+        eval_time: 3m
+        exp_samples:
+          - labels: '{job="demo-app"}'
+            value: 0.33
+
+  # ---- HighErrorRate ---------------------------------------------------------
+  - name: HighErrorRate fires on sustained 5xx
+    interval: 15s
+    input_series:
+      - series: 'http_requests_total{job="demo-app",endpoint="/api/orders",status="200"}'
+        values: "0+10x40"
+      - series: 'http_requests_total{job="demo-app",endpoint="/api/orders",status="500"}'
+        values: "0+5x40"
+    promql_expr_test:
+      - expr: ALERTS{alertname="HighErrorRate", alertstate="pending"}
+        eval_time: 45s
+        exp_samples:
+          - labels: 'ALERTS{alertname="HighErrorRate", alertstate="pending", job="demo-app", severity="critical"}'
+            value: 1
+      - expr: ALERTS{alertname="HighErrorRate", alertstate="firing"}
+        eval_time: 3m
+        exp_samples:
+          - labels: 'ALERTS{alertname="HighErrorRate", alertstate="firing", job="demo-app", severity="critical"}'
+            value: 1
+
+  - name: HighErrorRate stays quiet on healthy traffic
+    interval: 15s
+    input_series:
+      - series: 'http_requests_total{job="demo-app",endpoint="/api/orders",status="200"}'
+        values: "0+10x40"
+      - series: 'http_requests_total{job="demo-app",endpoint="/api/orders",status="500"}'
+        values: "0+0x40"
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: HighErrorRate
+        exp_alerts: []
+
+  - name: HighErrorRate ignores a tiny error burst at very low traffic
+    interval: 15s
+    input_series:
+      - series: 'http_requests_total{job="demo-app",endpoint="/api/orders",status="200"}'
+        values: "0+0x40"
+      - series: 'http_requests_total{job="demo-app",endpoint="/api/orders",status="500"}'
+        values: "0+0.01x40"
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: HighErrorRate
+        exp_alerts: []
+
+  # ---- HighLatencyP95 --------------------------------------------------------
+  - name: HighLatencyP95 fires when most requests are slower than 500ms
+    interval: 15s
+    input_series:
+      - series: 'http_request_duration_seconds_bucket{job="demo-app",le="0.5"}'
+        values: "0+0x40"
+      - series: 'http_request_duration_seconds_bucket{job="demo-app",le="1"}'
+        values: "0+10x40"
+      - series: 'http_request_duration_seconds_bucket{job="demo-app",le="+Inf"}'
+        values: "0+10x40"
+      - series: 'http_requests_total{job="demo-app",endpoint="/api/orders",status="200"}'
+        values: "0+10x40"
+    promql_expr_test:
+      - expr: ALERTS{alertname="HighLatencyP95", alertstate="firing"}
+        eval_time: 3m
+        exp_samples:
+          - labels: 'ALERTS{alertname="HighLatencyP95", alertstate="firing", job="demo-app", severity="warning"}'
+            value: 1
+
+  - name: HighLatencyP95 stays quiet when requests are fast
+    interval: 15s
+    input_series:
+      - series: 'http_request_duration_seconds_bucket{job="demo-app",le="0.1"}'
+        values: "0+10x40"
+      - series: 'http_request_duration_seconds_bucket{job="demo-app",le="0.5"}'
+        values: "0+10x40"
+      - series: 'http_request_duration_seconds_bucket{job="demo-app",le="+Inf"}'
+        values: "0+10x40"
+      - series: 'http_requests_total{job="demo-app",endpoint="/api/orders",status="200"}'
+        values: "0+10x40"
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: HighLatencyP95
+        exp_alerts: []
+
+  # ---- ServiceDown -----------------------------------------------------------
+  - name: ServiceDown fires when the scrape fails
+    interval: 15s
+    input_series:
+      - series: 'up{job="demo-app",instance="demo-app:8000"}'
+        values: "1 1 1 0 0 0 0 0 0 0"
+    promql_expr_test:
+      - expr: ALERTS{alertname="ServiceDown", alertstate="firing"}
+        eval_time: 2m
+        exp_samples:
+          - labels: 'ALERTS{alertname="ServiceDown", alertstate="firing", instance="demo-app:8000", job="demo-app", severity="critical"}'
+            value: 1
+
+  - name: ServiceDown resolves when the service returns
+    interval: 15s
+    input_series:
+      - series: 'up{job="demo-app",instance="demo-app:8000"}'
+        values: "1 0 0 0 0 1 1 1 1 1 1 1"
+    alert_rule_test:
+      - eval_time: 2m45s
+        alertname: ServiceDown
+        exp_alerts: []
+
+  # ---- TargetDown ------------------------------------------------------------
+  - name: TargetDown fires for non-app targets only after 1m
+    interval: 15s
+    input_series:
+      - series: 'up{job="loki",instance="loki:3100"}'
+        values: "1 0 0 0 0 0 0 0 0 0"
+      - series: 'up{job="demo-app",instance="demo-app:8000"}'
+        values: "1 1 1 1 1 1 1 1 1 1"
+    promql_expr_test:
+      - expr: ALERTS{alertname="TargetDown", alertstate="firing"}
+        eval_time: 2m
+        exp_samples:
+          - labels: 'ALERTS{alertname="TargetDown", alertstate="firing", instance="loki:3100", job="loki", severity="warning"}'
+            value: 1

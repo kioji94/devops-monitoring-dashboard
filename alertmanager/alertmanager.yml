@@ -1,0 +1,33 @@
+# Lab-tuned timings (short) so the incident simulation completes in minutes.
+# Production: group_wait 30s, group_interval 5m, repeat_interval 4h.
+global:
+  resolve_timeout: 5m
+
+route:
+  receiver: incident-recorder
+  group_by: [alertname, job]
+  group_wait: 5s
+  group_interval: 15s
+  repeat_interval: 1h
+
+receivers:
+  - name: incident-recorder
+    webhook_configs:
+      - url: http://incident-recorder:8080/webhook
+        send_resolved: true
+
+# If the service is down, latency/error alerts for it are noise.
+inhibit_rules:
+  - source_matchers: [alertname="ServiceDown"]
+    target_matchers: [severity="warning"]
+    equal: [job]
+
+# Chat / email routing example (Slack). Add the receiver below and a child route under `route:`.
+#   - name: slack-oncall
+#     slack_configs:
+#       - api_url_file: /etc/alertmanager/secrets/slack_webhook_url
+#         channel: "#alerts"
+#         send_resolved: true
+#         title: "[{{ .Status | toUpper }}] {{ .CommonLabels.alertname }}"
+#         text: "{{ .CommonAnnotations.summary }}\n{{ .CommonAnnotations.runbook_url }}"
+# and under `route:`  routes: [{ matchers: [severity="critical"], receiver: slack-oncall, continue: true }]

@@ -1,0 +1,103 @@
+# Configs are baked into images (docker/*/Dockerfile) so the stack works unchanged in CI,
+# including Docker-in-Docker where bind mounts from the job container are not visible.
+# For live config editing locally, add the dev override:
+#   docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d --build
+name: monitoring-lab
+
+services:
+  demo-app:
+    build: ./app
+    environment:
+      BASELINE_ERROR_RATE: "0.002" # realistic background noise: 0.2% of requests fail
+    ports: ["8000:8000"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://localhost:8000/healthz')"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+  incident-recorder:
+    build: ./incident-recorder
+    ports: ["8081:8080"]
+    volumes: ["incident-data:/data"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://localhost:8080/healthz')"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+  prometheus:
+    build: { context: ., dockerfile: docker/prometheus/Dockerfile }
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=7d
+      - --web.enable-lifecycle
+    ports: ["9090:9090"]
+    volumes: ["prometheus-data:/prometheus"]
+    depends_on: [alertmanager]
+    restart: unless-stopped
+
+  alertmanager:
+    build: { context: ., dockerfile: docker/alertmanager/Dockerfile }
+    ports: ["9093:9093"]
+    depends_on: [incident-recorder]
+    restart: unless-stopped
+
+  node-exporter:
+    image: prom/node-exporter:v1.9.1
+    command: ["--path.rootfs=/host"]
+    pid: host
+    volumes: ["/:/host:ro,rslave"]
+    restart: unless-stopped
+
+  cadvisor:
+    image: ghcr.io/google/cadvisor:v0.52.1
+    command: ["--docker_only=true", "--housekeeping_interval=10s"]
+    ports: ["8082:8080"]
+    volumes:
+      - /:/rootfs:ro
+      - /var/run:/var/run:ro
+      - /sys:/sys:ro
+      - /var/lib/docker/:/var/lib/docker:ro
+    restart: unless-stopped
+
+  loki:
+    build: { context: ., dockerfile: docker/loki/Dockerfile }
+    ports: ["3100:3100"]
+    volumes: ["loki-data:/loki"]
+    restart: unless-stopped
+
+  alloy:
+    build: { context: ., dockerfile: docker/alloy/Dockerfile }
+    user: "0:0"
+    command:
+      - run
+      - --server.http.listen-addr=0.0.0.0:12345
+      - --storage.path=/var/lib/alloy/data
+      - /etc/alloy/config.alloy
+    volumes: ["/var/run/docker.sock:/var/run/docker.sock"]
+    depends_on: [loki]
+    restart: unless-stopped
+
+  grafana:
+    build: { context: ., dockerfile: docker/grafana/Dockerfile }
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin}
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+    ports: ["3000:3000"]
+    volumes: ["grafana-data:/var/lib/grafana"]
+    depends_on: [prometheus, loki]
+    restart: unless-stopped
+
+volumes:
+  incident-data:
+  prometheus-data:
+  loki-data:
+  grafana-data:
