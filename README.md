@@ -9,6 +9,7 @@ incident history**, with a CI pipeline (GitHub Actions and GitLab CI) that prove
 works by *causing real incidents* and checking that they are detected, notified, recorded and
 resolved.
 
+> Replace `<github-user>` / `<gitlab-user>` in the badges after creating the repositories.
 
 ## Quick start
 
@@ -24,6 +25,8 @@ python scripts/loadgen.py --duration 600 &   # steady traffic (stdlib only, no p
 | Alertmanager | http://localhost:9093 | |
 | Incident history | http://localhost:8081/incidents | |
 | Demo app + metrics | http://localhost:8000 , `/metrics` | |
+
+Optional per-container metrics (cAdvisor): `docker compose --profile cadvisor up -d`.
 
 Open Grafana > **Monitoring Lab** folder: *Service Overview*, *Infrastructure*, *Alerts, Incidents and Logs*.
 
@@ -89,6 +92,22 @@ docs/                 architecture, thresholds rationale, runbook
 See [docs/architecture.md](docs/architecture.md), [docs/thresholds.md](docs/thresholds.md) and
 [docs/runbook.md](docs/runbook.md).
 
+## Publishing to GitHub and GitLab
+
+```bash
+git init -b main && git add . && git commit -m "Add monitoring and alerting stack with CI"
+
+git remote add github git@github.com:<github-user>/devops-monitoring-dashboard.git
+git remote add gitlab git@gitlab.com:<gitlab-user>/devops-monitoring-dashboard.git
+git push -u github main
+git push -u gitlab main
+
+# or push to both with one command:
+git remote add origin git@github.com:<github-user>/devops-monitoring-dashboard.git
+git remote set-url --add --push origin git@github.com:<github-user>/devops-monitoring-dashboard.git
+git remote set-url --add --push origin git@gitlab.com:<gitlab-user>/devops-monitoring-dashboard.git
+git push -u origin main
+```
 
 GitLab note: the end-to-end job needs a runner that allows privileged Docker-in-Docker (GitLab.com
 shared runners do).

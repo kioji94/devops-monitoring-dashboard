@@ -63,7 +63,7 @@ Check *in-flight requests* and *app CPU* on the Service Overview dashboard: risi
 curl -s localhost:9090/api/v1/targets | jq '.data.activeTargets[] | select(.health!="up") | {job: .labels.job, error: .lastError}'
 docker compose up -d <service>
 ```
-`cadvisor` commonly fails on hosts that restrict its mounts (Docker Desktop, some CI runners). That only empties the container panels.
+`cadvisor` is an optional compose profile (`docker compose --profile cadvisor up -d`) and is excluded from this alert. Without it, only the container panels on the Infrastructure dashboard are empty.
 
 ## HostHighCpu
 

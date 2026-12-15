@@ -64,13 +64,27 @@ validate-alertmanager:
   script:
     - amtool check-config alertmanager/alertmanager.yml
 
+# Docker-in-Docker template. Used by jobs whose tool image has no shell (Loki) and by the e2e job.
+.dind:
+  image: docker:27
+  services:
+    - name: docker:27-dind
+      command: ["--tls=false"]
+  variables:
+    DOCKER_HOST: tcp://docker:2375
+    DOCKER_TLS_CERTDIR: ""
+  before_script:
+    - until docker info > /dev/null 2>&1; do sleep 2; done
+
+# The Loki image ships no shell, so GitLab cannot run a script inside it. Create the container,
+# copy the config over its default one, and run it (bind mounts do not work with dind).
 validate-loki:
+  extends: .dind
   stage: validate
-  image:
-    name: $LOKI_IMAGE
-    entrypoint: [""]
   script:
-    - /usr/bin/loki -config.file=loki/loki-config.yml -verify-config
+    - docker create --name loki-verify "$LOKI_IMAGE" -config.file=/etc/loki/local-config.yaml -verify-config
+    - docker cp loki/loki-config.yml loki-verify:/etc/loki/local-config.yaml
+    - docker start -a loki-verify
 
 validate-alloy:
   stage: validate
@@ -81,15 +95,10 @@ validate-alloy:
     - /bin/alloy fmt alloy/config.alloy > /dev/null
 
 e2e:
+  extends: .dind
   stage: e2e
   needs: [lint-and-unit, validate-prometheus, validate-alertmanager, validate-loki, validate-alloy]
-  image: docker:27
-  services:
-    - name: docker:27-dind
-      command: ["--tls=false"]
   variables:
-    DOCKER_HOST: tcp://docker:2375
-    DOCKER_TLS_CERTDIR: ""
     STACK_HOST: docker # published ports live on the dind service, not on localhost
   timeout: 30m
   interruptible: false

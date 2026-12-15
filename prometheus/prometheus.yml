@@ -28,6 +28,7 @@ scrape_configs:
     static_configs:
       - targets: ["node-exporter:9100"]
 
+  # Only up when started with `--profile cadvisor`; excluded from the TargetDown alert.
   - job_name: cadvisor
     static_configs:
       - targets: ["cadvisor:8080"]

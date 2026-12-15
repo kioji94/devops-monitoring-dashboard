@@ -125,6 +125,16 @@ tests:
         exp_alerts: []
 
   # ---- TargetDown ------------------------------------------------------------
+  - name: TargetDown ignores the optional cadvisor target
+    interval: 15s
+    input_series:
+      - series: 'up{job="cadvisor",instance="cadvisor:8080"}'
+        values: "0 0 0 0 0 0 0 0 0 0"
+    alert_rule_test:
+      - eval_time: 2m
+        alertname: TargetDown
+        exp_alerts: []
+
   - name: TargetDown fires for non-app targets only after 1m
     interval: 15s
     input_series:

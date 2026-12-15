@@ -38,7 +38,8 @@ groups:
   - name: infrastructure-alerts
     rules:
       - alert: TargetDown
-        expr: up{job!="demo-app"} == 0
+        # cadvisor is an optional compose profile, so its absence is not an incident.
+        expr: up{job!~"demo-app|cadvisor"} == 0
         for: 1m
         labels:
           severity: warning
