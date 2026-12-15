@@ -1,7 +1,7 @@
 # DevOps Monitoring and Alerting Dashboard
 
-[![GitHub CI](https://github.com:kioji94/devops-monitoring-dashboard/actions/workflows/ci.yml/badge.svg)](https://github.com:kioji94/devops-monitoring-dashboard/actions/workflows/ci.yml)
-[![GitLab CI](https://gitlab.com:it-engineer-group/devops-monitoring-dashboard/badges/main/pipeline.svg)](https://gitlab.com:it-engineer-group/devops-monitoring-dashboard/-/pipelines)
+[![GitHub CI](https://github.com/<github-user>/devops-monitoring-dashboard/actions/workflows/ci.yml/badge.svg)](https://github.com/<github-user>/devops-monitoring-dashboard/actions/workflows/ci.yml)
+[![GitLab CI](https://gitlab.com/<gitlab-user>/devops-monitoring-dashboard/badges/main/pipeline.svg)](https://gitlab.com/<gitlab-user>/devops-monitoring-dashboard/-/pipelines)
 
 A complete Prometheus + Grafana observability stack around an instrumented demo service:
 **custom application metrics, alert rules, dashboards as code, log correlation with Loki, and an

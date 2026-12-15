@@ -40,6 +40,35 @@ def test_render_handles_no_data():
     assert "No data" in render({"window": "1h", "scrape_availability": None}, 0.995)
 
 
+def test_render_survives_missing_p95_average():
+    """Regression (seen in CI): p95 is NaN during an outage, so the average was None while the
+    worst-minute value existed, and formatting None * 1000 raised TypeError."""
+    data = {
+        "window": "10m",
+        "scrape_availability": 0.9,
+        "errors": 50.0,
+        "requests": 500.0,
+        "p95_max": 0.9,
+        "p95_avg": None,
+        "peak_error_ratio": 0.4,
+    }
+    text = render(data, 0.995)
+    assert "n/a / 900 ms" in text
+
+
+def test_p95_average_query_drops_nan_samples(monkeypatch):
+    """The average must be taken over non-NaN samples (`m == m` filter in a subquery)."""
+    import availability_report
+
+    queries = []
+    monkeypatch.setattr(
+        availability_report.s, "prom_scalar", lambda expr, default=None: queries.append(expr) or 1.0
+    )
+    availability_report.collect("300s")
+    avg_query = next(q for q in queries if q.startswith("avg_over_time((job:http_request_duration"))
+    assert " == " in avg_query and "[300s:15s]" in avg_query
+
+
 def test_intervals_split_on_gaps():
     stamps = [0, 15, 30, 45, 200, 215]
     assert intervals_from_points(stamps, 15) == [(0, 45), (200, 215)]

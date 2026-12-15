@@ -37,8 +37,10 @@ def collect(window):
         "p95_max": s.prom_scalar(
             f"max_over_time(job:http_request_duration_seconds:p95_1m{{{app}}}[{window}])"
         ),
+        # The p95 series is NaN while there is no traffic (e.g. during an outage) and a plain
+        # avg_over_time would turn the whole average into NaN. `m == m` drops the NaN samples.
         "p95_avg": s.prom_scalar(
-            f"avg_over_time(job:http_request_duration_seconds:p95_1m{{{app}}}[{window}])"
+            f"avg_over_time((job:http_request_duration_seconds:p95_1m{{{app}}} == job:http_request_duration_seconds:p95_1m{{{app}}})[{window}:15s])"
         ),
         "peak_error_ratio": s.prom_scalar(
             f"max_over_time(job:http_error_ratio:rate1m{{{app}}}[{window}])"
@@ -71,8 +73,12 @@ def render(data, slo):
             f"| Error budget consumed | {used * 100:.0f}% |",
         ]
     if data["p95_max"] is not None:
+
+        def ms(value):
+            return "n/a" if value is None else f"{value * 1000:.0f} ms"
+
         lines.append(
-            f"| p95 latency (avg / worst minute) | {data['p95_avg'] * 1000:.0f} ms / {data['p95_max'] * 1000:.0f} ms |"
+            f"| p95 latency (avg / worst minute) | {ms(data['p95_avg'])} / {ms(data['p95_max'])} |"
         )
     if data["peak_error_ratio"] is not None:
         lines.append(f"| Peak 1m error ratio | {data['peak_error_ratio'] * 100:.1f}% |")
